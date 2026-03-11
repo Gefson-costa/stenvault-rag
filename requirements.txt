@@ -1,0 +1,4 @@
+ollama
+chromadb
+rank-bm25
+tqdm
