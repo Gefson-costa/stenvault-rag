@@ -78,7 +78,7 @@ Edit `config.py`:
 
 ```python
 PROFILE = "low"    # "low" for 4GB VRAM, "high" for 8GB+
-PROJECT_ROOT = r"D:\Projects\Cloud\vault"  # Path to index
+# PROJECT_ROOT defaults to ../vault, or set RAG_PROJECT_ROOT env var
 ```
 
 All parameters (model names, chunk sizes, fusion weights, cache settings) are centralized in `config.py`.
