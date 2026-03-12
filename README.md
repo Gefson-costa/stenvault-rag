@@ -2,7 +2,7 @@
 
 A **Retrieval-Augmented Generation** system that lets you ask questions about a codebase in natural language and get accurate, source-cited answers — running entirely on local hardware.
 
-Built to navigate [CloudVault](https://github.com/Gefson-costa/cloudvault) (180K+ lines, post-quantum cryptography), but works with any TypeScript/JavaScript/Python project.
+Built to navigate [CloudVault](https://github.com/Gefson-costa/cloudvault), but works with any TypeScript/JavaScript/Python project.
 
 ## Why This Exists
 
@@ -96,6 +96,6 @@ All parameters (model names, chunk sizes, fusion weights, cache settings) are ce
 
 | Project | Purpose |
 |---------|---------|
-| [CloudVault](https://github.com/Gefson-costa/cloudvault) | Zero-knowledge encrypted cloud storage (180K+ lines) |
+| [CloudVault](https://github.com/Gefson-costa/cloudvault) | Zero-knowledge encrypted cloud storage |
 | **CloudVault RAG** (this repo) | Navigate and query the codebase locally |
 | [CloudVault Audit](https://github.com/Gefson-costa/cloudvault-audit) | Automated security audit pipeline with AST parsing |
