@@ -1,12 +1,12 @@
-# CloudVault RAG — Hybrid Codebase Navigator
+# StenVault RAG — Hybrid Codebase Navigator
 
-A **Retrieval-Augmented Generation** system that lets you ask questions about a codebase in natural language and get accurate, source-cited answers — running entirely on local hardware.
+> Part of the StenVault ecosystem — [stenvault](https://github.com/Gefson-costa/stenvault) · [stenvault-audit](https://github.com/Gefson-costa/stenvault-audit)
 
-Built to navigate [CloudVault](https://github.com/Gefson-costa/cloudvault), but works with any TypeScript/JavaScript/Python project.
+Hybrid RAG system (vector + BM25 + RRF) for codebase navigation, running entirely on local hardware. Built for privacy-sensitive codebases where sending code to cloud AI is a liability.
 
 ## Why This Exists
 
-CloudVault has complex cryptographic flows spanning dozens of files. Instead of relying on a cloud AI service that could disappear or change pricing, this RAG system runs **100% locally** using Ollama — providing codebase knowledge that's always available, private, and free.
+StenVault has complex cryptographic flows spanning dozens of files. Instead of relying on a cloud AI service that could disappear or change pricing, this RAG system runs **100% locally** using Ollama — providing codebase knowledge that's always available, private, and free.
 
 ## Architecture
 
@@ -92,10 +92,10 @@ All parameters (model names, chunk sizes, fusion weights, cache settings) are ce
 | `diagnostico-index.py` | Diagnostic tool — verifies index health, finds duplicates, tests embeddings |
 | `config.py` | All configuration in one place (hardware profile, models, paths, parameters) |
 
-## Part of the CloudVault Ecosystem
+## Part of the StenVault Ecosystem
 
 | Project | Purpose |
 |---------|---------|
-| [CloudVault](https://github.com/Gefson-costa/cloudvault) | Zero-knowledge encrypted cloud storage |
-| **CloudVault RAG** (this repo) | Navigate and query the codebase locally |
-| [CloudVault Audit](https://github.com/Gefson-costa/cloudvault-audit) | Automated security audit pipeline with AST parsing |
+| [StenVault](https://github.com/Gefson-costa/stenvault) | Zero-knowledge encrypted cloud storage |
+| **StenVault RAG** (this repo) | Navigate and query the codebase locally |
+| [StenVault Audit](https://github.com/Gefson-costa/stenvault-audit) | Automated security audit pipeline with AST parsing |
