@@ -1,54 +1,33 @@
-# StenVault RAG — Hybrid Codebase Navigator
+# StenVault RAG
+
+Hybrid RAG system (vector + BM25 + reciprocal rank fusion) for navigating the StenVault codebase. Runs locally on Ollama — no code leaves your machine.
 
 > Part of the StenVault ecosystem — [stenvault](https://github.com/Gefson-costa/stenvault) · [stenvault-audit](https://github.com/Gefson-costa/stenvault-audit)
 
-Hybrid RAG system (vector + BM25 + RRF) for codebase navigation, running entirely on local hardware. Built for privacy-sensitive codebases where sending code to cloud AI is a liability.
+## What this does
 
-## Why This Exists
-
-StenVault has complex cryptographic flows spanning dozens of files. Instead of relying on a cloud AI service that could disappear or change pricing, this RAG system runs **100% locally** using Ollama — providing codebase knowledge that's always available, private, and free.
-
-## Architecture
+StenVault has complex cryptographic flows spanning dozens of files. This tool indexes the codebase and answers natural-language questions about it, citing specific files and line numbers. Supports Portuguese and English.
 
 ```
-Question (PT or EN)
+Question
 │
-├── 0. Language detection + translation (skips if already English)
-│
-├── 1. Vector search (ChromaDB + nomic-embed-text)
-│      Semantic similarity — finds conceptually related code
-│
-├── 2. BM25 search (full corpus)
-│      Lexical matching — finds exact keyword matches
-│
-├── 3. Reciprocal Rank Fusion (RRF)
-│      Combines both rankings with configurable alpha weighting
-│
-├── 4. LLM Reranker (batch mode, optional)
-│      DeepSeek R1 scores relevance of top candidates in batches
-│
-└── 5. Answer generation
-       DeepSeek R1 synthesizes answer from top chunks, citing file + line
+├── Language detection + translation (skips if already English)
+├── Vector search (ChromaDB + nomic-embed-text)
+├── BM25 search (full corpus, independent of vector results)
+├── Reciprocal Rank Fusion (configurable alpha)
+├── LLM reranker (batch mode, optional)
+└── Answer generation with file + line citations
 ```
 
-### Key Design Decisions
+Vector search alone misses exact function names. BM25 alone misses semantic similarity. RRF combines both rankings. The BM25 search runs on the full corpus rather than filtering vector results first — this prevents lexical matches from being silently dropped by semantic search.
 
-| Decision | Why |
-|----------|-----|
-| **Hybrid search (vector + BM25)** | Vector alone misses exact function names; BM25 alone misses semantic similarity. RRF combines the best of both |
-| **BM25 on full corpus** | Not just on vector results — ensures lexical matches aren't filtered out by semantic search |
-| **Batch reranking** | One LLM call per batch of 5 chunks instead of one per chunk — 5x fewer API calls |
-| **VRAM management** | Swaps embedding model and LLM in/out of GPU memory — runs on 4GB VRAM GPUs |
-| **Hardware profiles** | `low` (4GB VRAM, 7B model, no reranker) and `high` (8GB+, 14B model, reranker enabled) |
-| **Disk cache** | Caches embeddings and translations to avoid redundant GPU work |
-| **Semantic chunking** | Splits code at function/class boundaries, not arbitrary line counts |
+## Design notes
 
-## Hardware Requirements
+The reranker batches 5 chunks per LLM call instead of one per chunk. On a 4GB VRAM GPU, this is the difference between usable and not.
 
-| Profile | VRAM | Model | Reranker | Speed |
-|---------|------|-------|----------|-------|
-| `low` | 4GB | DeepSeek R1 7B | Off | ~30s per question |
-| `high` | 8GB+ | DeepSeek R1 14B | On | ~60s per question |
+VRAM management swaps the embedding model and LLM in and out of GPU memory. The `low` profile (4GB VRAM, DeepSeek R1 7B, no reranker) runs a question in ~30s. The `high` profile (8GB+, 14B model, reranker on) takes ~60s but produces better results.
+
+Semantic chunking splits code at function/class boundaries. Embeddings and translations are cached to disk to avoid redundant GPU work.
 
 ## Setup
 
@@ -57,45 +36,38 @@ Question (PT or EN)
 ollama pull deepseek-r1:7b
 ollama pull nomic-embed-text
 
-# 2. Install Python dependencies
+# 2. Install dependencies
 pip install -r requirements.txt
 
-# 3. Index your codebase (one-time, ~10 min)
-python index_codebase.py              # Uses default path from config.py
-python index_codebase.py /path/to/project  # Or specify a path
+# 3. Index the codebase (~10 min, one-time)
+python index_codebase.py              # default path from config.py
+python index_codebase.py /path/to/project
 
-# 4. Verify the index
-python diagnostico-index.py           # Shows stats, distribution, sanity checks
+# 4. Verify
+python diagnostico-index.py
 
-# 5. Ask questions
+# 5. Query
 python ask.py "How does file encryption work?"
-python ask.py                          # Interactive REPL mode
+python ask.py                          # interactive REPL
 ```
 
 ## Configuration
 
-Edit `config.py`:
-
-```python
-PROFILE = "low"    # "low" for 4GB VRAM, "high" for 8GB+
-# PROJECT_ROOT defaults to ../vault, or set RAG_PROJECT_ROOT env var
-```
-
-All parameters (model names, chunk sizes, fusion weights, cache settings) are centralized in `config.py`.
+All parameters live in `config.py` — model names, chunk sizes, fusion weights, cache settings, hardware profile (`low` or `high`). The project root defaults to `../vault` or the `RAG_PROJECT_ROOT` environment variable.
 
 ## Files
 
 | File | Purpose |
 |------|---------|
-| `ask.py` | Main RAG pipeline — search, fuse, rerank, answer |
-| `index_codebase.py` | Indexes a codebase into ChromaDB with semantic chunking |
-| `diagnostico-index.py` | Diagnostic tool — verifies index health, finds duplicates, tests embeddings |
-| `config.py` | All configuration in one place (hardware profile, models, paths, parameters) |
+| `ask.py` | RAG pipeline — search, fuse, rerank, answer |
+| `index_codebase.py` | Indexes codebase into ChromaDB with semantic chunking |
+| `diagnostico-index.py` | Index health diagnostics — duplicates, embedding tests, stats |
+| `config.py` | All configuration (hardware profile, models, paths, parameters) |
 
-## Part of the StenVault Ecosystem
+## Ecosystem
 
 | Project | Purpose |
 |---------|---------|
-| [StenVault](https://github.com/Gefson-costa/stenvault) | Zero-knowledge encrypted cloud storage |
-| **StenVault RAG** (this repo) | Navigate and query the codebase locally |
-| [StenVault Audit](https://github.com/Gefson-costa/stenvault-audit) | Automated security audit pipeline with AST parsing |
+| [StenVault](https://github.com/Gefson-costa/stenvault) | Zero-knowledge encrypted cloud storage (open-source client) |
+| **StenVault RAG** (this repo) | Local codebase search and Q&A |
+| [StenVault Audit](https://github.com/Gefson-costa/stenvault-audit) | Automated security audit pipeline |
