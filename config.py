@@ -1,83 +1,113 @@
-"""
-Configuração centralizada do RAG.
-Todos os parâmetros, paths e modelos num só sítio.
+"""Configuração central. Muda PROFILE conforme a VRAM disponível.
 
-Muda PROFILE para "low" ou "high" conforme o teu hardware.
+Decisões que não são óbvias no resto do código:
+- bge-m3 (não nomic-embed-text): é multilingue, por isso a query PT vai directa ao
+  índice sem passo de tradução. Trocar de modelo de embeddings obriga a re-indexar.
+- Reranker é cross-encoder em CPU, não o LLM: determinístico e não disputa VRAM.
+- qwen3* em vez de deepseek-r1: suportam tool-calling, requisito do modo agêntico.
 """
 import os
 
-# ─── Paths ───────────────────────────────────────
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "codebase_db")
+DB_PATH = os.environ.get("RAG_DB_PATH", os.path.join(BASE_DIR, "codebase_db"))
 
-# Muda isto para o root do projecto que queres indexar
-# Pode ser overridden via CLI: python index_codebase.py <path>
+# Overridable por CLI (index_codebase.py <path>) ou env RAG_PROJECT_ROOT.
 PROJECT_ROOT = os.environ.get(
     "RAG_PROJECT_ROOT",
-    os.path.abspath(os.path.join(BASE_DIR, "..", "vault")),
+    os.path.abspath(os.path.join(BASE_DIR, "..", "Cloud", "vault")),
 )
 
-# ══════════════════════════════════════════════════
-#  PERFIL DE HARDWARE — muda só esta linha
-# ══════════════════════════════════════════════════
-#  "low"  → 4GB VRAM (7B, sem reranker, gestão agressiva de VRAM)
-#  "high" → 8GB+ VRAM (14B, reranker ligado, modelos sempre carregados)
-PROFILE = "low"
+PROFILE = os.environ.get("RAG_PROFILE", "low")   # "low" 4GB | "high" 8GB+
 
-# ─── Perfis ───────────────────────────────────────
 _PROFILES = {
     "low": {
-        "EMBED_MODEL": "nomic-embed-text",
-        "LLM_MODEL": "deepseek-r1:7b",
-        "AGGRESSIVE_VRAM": True,    # descarrega modelos entre passos
-        "USE_RERANKER": False,      # reranker desligado (muitas chamadas LLM)
-        "VECTOR_TOP_N": 10,
-        "BM25_TOP_N": 10,
-        "RERANK_CANDIDATES": 10,
-        "RERANK_TOP_K": 5,
-        "RERANK_BATCH_SIZE": 5,
-    },
-    "high": {
-        "EMBED_MODEL": "nomic-embed-text",
-        "LLM_MODEL": "deepseek-r1:14b",
-        "AGGRESSIVE_VRAM": False,   # mantém modelos carregados
-        "USE_RERANKER": True,       # reranker ligado
-        "VECTOR_TOP_N": 15,
-        "BM25_TOP_N": 15,
+        "EMBED_MODEL": "bge-m3",
+        "EMBED_QUERY_PREFIX": "",
+        "EMBED_DOC_PREFIX": "",
+        "LLM_MODEL": "qwen3:8b",
+        "AGENT_MODEL": "qwen3:8b",
+        "AGGRESSIVE_VRAM": True,           # swap LLM/embed dentro/fora da GPU entre passos
+        "RERANKER_BACKEND": "flashrank",   # flashrank | sentence_transformers | llm | none
+        "RERANKER_MODEL": "ms-marco-MultiBERT-L-12",   # variante multilingue do flashrank
+        "VECTOR_TOP_N": 12,
+        "BM25_TOP_N": 12,
         "RERANK_CANDIDATES": 15,
         "RERANK_TOP_K": 5,
-        "RERANK_BATCH_SIZE": 5,
+        "USE_MULTIQUERY": True,
+        "MULTIQUERY_N": 3,
+        "USE_HYDE": False,                 # geração extra; não compensa em 4GB
+    },
+    "high": {
+        "EMBED_MODEL": "bge-m3",
+        "EMBED_QUERY_PREFIX": "",
+        "EMBED_DOC_PREFIX": "",
+        # Alternativa especializada em código (~4-5GB VRAM, precisa de prefixo na query):
+        # "EMBED_MODEL": "manutic/nomic-embed-code",
+        # "EMBED_QUERY_PREFIX": "Represent this query for searching relevant code: ",
+        "LLM_MODEL": "qwen3.5:9b",
+        "AGENT_MODEL": "qwen3.5:9b",
+        "AGGRESSIVE_VRAM": False,
+        "RERANKER_BACKEND": "flashrank",
+        "RERANKER_MODEL": "ms-marco-MultiBERT-L-12",
+        "VECTOR_TOP_N": 20,
+        "BM25_TOP_N": 20,
+        "RERANK_CANDIDATES": 25,
+        "RERANK_TOP_K": 6,
+        "USE_MULTIQUERY": True,
+        "MULTIQUERY_N": 4,
+        "USE_HYDE": True,
     },
 }
 
-# ─── Aplica o perfil seleccionado ─────────────────
 _active = _PROFILES[PROFILE]
-
-EMBED_MODEL = _active["EMBED_MODEL"]
-LLM_MODEL = _active["LLM_MODEL"]
+# Modelos aceitam override por env (testar com um embedder mais leve, trocar de LLM
+# sem editar o perfil, etc.).
+EMBED_MODEL = os.environ.get("RAG_EMBED_MODEL", _active["EMBED_MODEL"])
+EMBED_QUERY_PREFIX = _active["EMBED_QUERY_PREFIX"]
+EMBED_DOC_PREFIX = _active["EMBED_DOC_PREFIX"]
+LLM_MODEL = os.environ.get("RAG_LLM_MODEL", _active["LLM_MODEL"])
+AGENT_MODEL = os.environ.get("RAG_AGENT_MODEL", _active["AGENT_MODEL"])
 AGGRESSIVE_VRAM = _active["AGGRESSIVE_VRAM"]
-USE_RERANKER = _active["USE_RERANKER"]
+RERANKER_BACKEND = _active["RERANKER_BACKEND"]
+RERANKER_MODEL = _active["RERANKER_MODEL"]
 VECTOR_TOP_N = _active["VECTOR_TOP_N"]
 BM25_TOP_N = _active["BM25_TOP_N"]
 RERANK_CANDIDATES = _active["RERANK_CANDIDATES"]
 RERANK_TOP_K = _active["RERANK_TOP_K"]
-RERANK_BATCH_SIZE = _active["RERANK_BATCH_SIZE"]
+def _env_bool(name: str, default: bool) -> bool:
+    v = os.environ.get(name)
+    return default if v is None else v.lower() in ("1", "true", "yes", "on")
 
-# ─── Parâmetros fixos (iguais em todos os perfis) ─
-CHUNK_LINES = 40
-CHUNK_OVERLAP = 5
-EXTENSIONS = [
-    ".py", ".js", ".ts", ".jsx", ".tsx",
-    ".html", ".css", ".json", ".md",
-]
+# Toggle por env para A/B e para correr o eval sem chamadas LLM (mais rápido).
+USE_MULTIQUERY = _env_bool("RAG_MULTIQUERY", _active["USE_MULTIQUERY"])
+MULTIQUERY_N = _active["MULTIQUERY_N"]
+USE_HYDE = _env_bool("RAG_HYDE", _active["USE_HYDE"])
+USE_RERANKER = RERANKER_BACKEND != "none"   # compat com scripts antigos
+
+# Só usados quando RERANKER_BACKEND == "sentence_transformers".
+ST_RERANKER_MODEL = "BAAI/bge-reranker-v2-m3"
+ST_RERANKER_DEVICE = "cpu"                   # CPU liberta VRAM p/ o LLM
+
+# Chunking. Tamanho em chars (~1000-1500 tokens) mantém funções inteiras.
+CHUNK_STRATEGY = "auto"
+CHUNK_MAX_CHARS = 1400
+CHUNK_OVERLAP_CHARS = 160
+PREPEND_CONTEXT = True   # cabeçalho file+símbolo por chunk; substituto barato do Contextual Retrieval
+
+EXTENSIONS = [".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".css", ".json", ".md"]
 SKIP_DIRS = [
-    "node_modules", ".git", "__pycache__", "dist",
-    "venv", ".venv", ".next", "build", "coverage",
-    ".test.ts", ".test.js", "test",
+    "node_modules", ".git", "__pycache__", "dist", "venv", ".venv",
+    ".next", "build", "coverage", "playwright-report", "test-results",
+    ".turbo", ".cache",
 ]
-FUSION_K = 60
-FUSION_ALPHA = 0.5
+LANG_BY_EXT = {
+    ".py": "python", ".js": "js", ".jsx": "js",
+    ".ts": "ts", ".tsx": "ts", ".html": "html", ".md": "markdown",
+}
 
-# ─── Cache ────────────────────────────────────────
+FUSION_K = 60
+FUSION_ALPHA = 0.5       # peso vetorial vs BM25
+
 CACHE_DIR = os.path.join(BASE_DIR, ".cache")
 CACHE_ENABLED = True
+BM25_CACHE = os.path.join(CACHE_DIR, "bm25_index.pkl")

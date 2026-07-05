@@ -1,4 +1,15 @@
+# Núcleo
 ollama
 chromadb
 rank-bm25
 tqdm
+flashrank              # reranker cross-encoder (CPU, ONNX)
+
+# Opcional — reranker de maior qualidade: bge-reranker-v2-m3
+# Liga RERANKER_BACKEND="sentence_transformers" no config.py
+# sentence-transformers
+# torch
+
+# Opcional — avaliação com métricas RAG (RAGAS)
+# ragas
+# datasets

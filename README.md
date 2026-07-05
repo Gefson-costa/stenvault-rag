@@ -1,68 +1,85 @@
 # StenVault RAG
 
-Hybrid RAG system (vector + BM25 + reciprocal rank fusion) for navigating the StenVault codebase. Runs locally on Ollama — no code leaves your machine.
+Local codebase search and Q&A over the StenVault codebase. Hybrid retrieval
+(dense + BM25 + reciprocal rank fusion + cross-encoder rerank), plus an agentic
+mode that navigates the code with `search`/`grep`/`read` tools. Runs entirely on
+Ollama — no code leaves your machine.
 
 > Part of the StenVault ecosystem — [stenvault](https://github.com/Gefson-costa/stenvault) · [stenvault-audit](https://github.com/Gefson-costa/stenvault-audit)
 
-## What this does
+## Two ways to ask
 
-StenVault has complex cryptographic flows spanning dozens of files. This tool indexes the codebase and answers natural-language questions about it, citing specific files and line numbers. Supports Portuguese and English.
+**Classic (`ask.py`)** — one-shot retrieve → answer. Fast, deterministic.
 
 ```
 Question
-│
-├── Language detection + translation (skips if already English)
-├── Vector search (ChromaDB + nomic-embed-text)
-├── BM25 search (full corpus, independent of vector results)
-├── Reciprocal Rank Fusion (configurable alpha)
-├── LLM reranker (batch mode, optional)
-└── Answer generation with file + line citations
+├── Multi-query rewrite (covers PT + EN; replaces the old translation step)
+├── Vector search (ChromaDB + bge-m3, multilingual)   ┐
+├── BM25 search (full corpus, built once)             ├─ Reciprocal Rank Fusion
+├── (optional HyDE hypothetical-doc vector)           ┘
+├── Cross-encoder rerank (flashrank, CPU)
+└── Answer with file:line citations
 ```
 
-Vector search alone misses exact function names. BM25 alone misses semantic similarity. RRF combines both rankings. The BM25 search runs on the full corpus rather than filtering vector results first — this prevents lexical matches from being silently dropped by semantic search.
+**Agentic (`ask_agent.py`)** — a tool-calling model (qwen3) iterates: `search_code`,
+`grep_code`, `read_file`. Better when a question needs following imports or reading
+around a match. Tools are sandboxed to `PROJECT_ROOT`.
 
-## Design notes
+## Why these choices
 
-The reranker batches 5 chunks per LLM call instead of one per chunk. On a 4GB VRAM GPU, this is the difference between usable and not.
-
-VRAM management swaps the embedding model and LLM in and out of GPU memory. The `low` profile (4GB VRAM, DeepSeek R1 7B, no reranker) runs a question in ~30s. The `high` profile (8GB+, 14B model, reranker on) takes ~60s but produces better results.
-
-Semantic chunking splits code at function/class boundaries. Embeddings and translations are cached to disk to avoid redundant GPU work.
+- **bge-m3 embeddings** are multilingual, so a Portuguese query hits the index
+  directly — no separate translation pass.
+- **Cross-encoder reranker on CPU** replaces the old LLM-as-judge: deterministic,
+  faster, and it doesn't fight the LLM for VRAM.
+- **BM25 is built once and cached**, not rebuilt per query.
+- **Chunks carry a `file + parent-symbol` header** (cheap substitute for Anthropic's
+  Contextual Retrieval — no per-chunk LLM call at index time).
+- **qwen3 / qwen3.5** support tool-calling, which is what makes the agentic mode work.
 
 ## Setup
 
 ```bash
-# 1. Install Ollama (https://ollama.com)
-ollama pull deepseek-r1:7b
-ollama pull nomic-embed-text
+# 1. Models (Ollama — https://ollama.com)
+ollama pull bge-m3          # embeddings (multilingual)
+ollama pull qwen3:8b        # LLM + agent (low profile); qwen3.5:9b for high
 
-# 2. Install dependencies
+# 2. Dependencies
 pip install -r requirements.txt
 
-# 3. Index the codebase (~10 min, one-time)
-python index_codebase.py              # default path from config.py
+# 3. Index (one-time; rebuilds the collection from scratch)
+python index_codebase.py                 # default path from config.py
 python index_codebase.py /path/to/project
 
-# 4. Verify
-python diagnostico-index.py
+# 4. Query
+python ask.py "How does OPAQUE authentication work?"
+python ask.py                            # interactive REPL
+python ask_agent.py "Where are session tokens stored?"
 
-# 5. Query
-python ask.py "How does file encryption work?"
-python ask.py                          # interactive REPL
+# 5. Check retrieval quality
+python evaluate.py                       # hit-rate against golden_set.json
+python diagnostico-index.py              # index health stats
 ```
 
 ## Configuration
 
-All parameters live in `config.py` — model names, chunk sizes, fusion weights, cache settings, hardware profile (`low` or `high`). The project root defaults to `../vault` or the `RAG_PROJECT_ROOT` environment variable.
+Everything lives in `config.py`: hardware `PROFILE` (`low` 4GB / `high` 8GB+),
+model names, embedding prefixes, reranker backend, chunk size, fusion weights,
+and the multi-query / HyDE / context-prepend toggles. Switching the embedding
+model changes the vector dimension, so re-index after changing it.
 
 ## Files
 
 | File | Purpose |
 |------|---------|
-| `ask.py` | RAG pipeline — search, fuse, rerank, answer |
-| `index_codebase.py` | Indexes codebase into ChromaDB with semantic chunking |
-| `diagnostico-index.py` | Index health diagnostics — duplicates, embedding tests, stats |
-| `config.py` | All configuration (hardware profile, models, paths, parameters) |
+| `config.py` | All configuration (profile, models, toggles) |
+| `chunking.py` | Language-aware chunking + parent-symbol context |
+| `retrieval.py` | Shared core: embed, vector, BM25, RRF, multi-query, HyDE, rerank |
+| `reranker.py` | Pluggable cross-encoder reranker (flashrank / bge-reranker) |
+| `index_codebase.py` | Builds the ChromaDB index (batched embeddings) |
+| `ask.py` | Classic one-shot pipeline |
+| `ask_agent.py` | Agentic mode (tool-calling loop) |
+| `evaluate.py` | Retrieval hit-rate against a golden set |
+| `diagnostico-index.py` | Index health diagnostics |
 
 ## Ecosystem
 
