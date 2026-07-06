@@ -1,10 +1,10 @@
 [
-  {"question": "Como funciona a autenticação OPAQUE?", "expect_files": ["opaqueAuth.ts"]},
-  {"question": "Onde são geridos e guardados os tokens de sessão?", "expect_files": ["tokenManager.ts", "tokenStorage.ts"]},
-  {"question": "Como está definido o schema das passkeys?", "expect_files": ["passkeys.ts"]},
-  {"question": "Qual é o fluxo de registo de utilizador?", "expect_files": ["registration.procedures.ts"]},
-  {"question": "Como funciona o login por email?", "expect_files": ["login.procedures.ts", "email.procedures.ts"]},
-  {"question": "Como são criadas as sessões do utilizador?", "expect_files": ["session.procedures.ts"]},
-  {"question": "Onde está o hook de autenticação no painel de admin?", "expect_files": ["useAuth.ts"]},
-  {"question": "Como é feita a autenticação por password?", "expect_files": ["password.procedures.ts"]}
+  {"question": "Como funciona a autenticação OPAQUE?", "expect_files": ["opaqueauth.ts", "opaqueclient.ts", "opaque.procedures.ts"]},
+  {"question": "Onde são geridos e guardados os tokens de sessão?", "expect_files": ["tokenmanager.ts", "tokenstorage.ts", "tokenservice.ts", "token.procedures.ts"]},
+  {"question": "Como está definido o schema das passkeys?", "expect_files": ["schema/passkeys.ts", "passkeys.ts"]},
+  {"question": "Qual é o fluxo de registo de utilizador?", "expect_files": ["registration.procedures.ts", "registrationcontrol.ts"]},
+  {"question": "Como funciona o login por email?", "expect_files": ["login.procedures.ts", "emailauth.ts"]},
+  {"question": "Como são criadas as sessões do utilizador?", "expect_files": ["session.procedures.ts", "sessionmanager.ts"]},
+  {"question": "Onde está o hook de autenticação no painel de admin?", "expect_files": ["admin/src/hooks/useauth.ts", "useauth.ts"]},
+  {"question": "Como é feita a autenticação por password?", "expect_files": ["password.procedures.ts", "passwordvalidation.ts"]}
 ]

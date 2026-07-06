@@ -99,6 +99,7 @@ SKIP_DIRS = [
     "node_modules", ".git", "__pycache__", "dist", "venv", ".venv",
     ".next", "build", "coverage", "playwright-report", "test-results",
     ".turbo", ".cache",
+    "i18n",   # tabelas de tradução (en/es/pt.ts): prosa que rouba queries NL a código
 ]
 LANG_BY_EXT = {
     ".py": "python", ".js": "js", ".jsx": "js",
@@ -107,6 +108,18 @@ LANG_BY_EXT = {
 
 FUSION_K = 60
 FUSION_ALPHA = 0.5       # peso vetorial vs BM25
+
+# Prior de ranking: num navegador de CÓDIGO, uma pergunta NL casa melhor com a
+# prosa (whitepapers, docs, i18n) do que com o código terso. Estes ajustes
+# empurram o código para cima e afundam traduções/conteúdo localizado. Aplicado
+# depois do reranker (escalas comparáveis, [0,1]). Põe 0 para desligar.
+CODE_EXTENSIONS = {".ts", ".tsx", ".js", ".jsx", ".py"}
+CODE_BOOST = 0.20
+DOC_EXTENSIONS = {".md", ".html", ".txt"}
+DOC_PENALTY = 0.12               # prosa (whitepapers/docs) rouba queries NL
+TEST_PENALTY = 0.12              # .test./.spec.: código, mas raramente a resposta
+NOISE_PATH_SEGMENTS = ["i18n", "locales", "/messages/", "content/legal", "[locale]"]
+NOISE_PENALTY = 0.30             # traduções/conteúdo localizado
 
 CACHE_DIR = os.path.join(BASE_DIR, ".cache")
 CACHE_ENABLED = True

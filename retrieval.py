@@ -297,6 +297,22 @@ def rerank(question: str, chunks: list[dict], top_k: int) -> list[dict]:
     return reranker.rerank(question, chunks, top_k)
 
 
+def _file_prior(chunk: dict) -> float:
+    """Prior de tipo de ficheiro: código > testes > docs > tradução."""
+    path = chunk["file"].replace("\\", "/").lower()
+    ext = os.path.splitext(path)[1]
+    prior = 0.0
+    if ext in config.CODE_EXTENSIONS:
+        prior += config.CODE_BOOST
+    if ext in config.DOC_EXTENSIONS:
+        prior -= config.DOC_PENALTY
+    if ".test." in path or ".spec." in path:
+        prior -= config.TEST_PENALTY
+    if any(seg in path for seg in config.NOISE_PATH_SEGMENTS):
+        prior -= config.NOISE_PENALTY
+    return prior
+
+
 def hybrid_retrieve(question: str, do_rerank: bool = True) -> list[dict]:
     """Vetorial (+multi-query +HyDE) ⊕ BM25 → RRF → rerank. Devolve top_k chunks."""
     queries = [question]
@@ -318,4 +334,9 @@ def hybrid_retrieve(question: str, do_rerank: bool = True) -> list[dict]:
     fused = reciprocal_rank_fusion(vector_chunks, bm25_chunks)
     if not do_rerank:
         return fused[:config.RERANK_TOP_K]
-    return rerank(question, fused[:config.RERANK_CANDIDATES], config.RERANK_TOP_K)
+
+    # Reranka todos os candidatos, depois aplica o prior de tipo de ficheiro e
+    # corta — assim um ficheiro de código logo abaixo do top sobe acima da prosa.
+    cands = rerank(question, fused[:config.RERANK_CANDIDATES], config.RERANK_CANDIDATES)
+    cands.sort(key=lambda c: c["rerank_score"] + _file_prior(c), reverse=True)
+    return cands[:config.RERANK_TOP_K]
